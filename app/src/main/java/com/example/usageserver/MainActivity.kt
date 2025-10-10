@@ -21,7 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.usageserver.ui.theme.UsageServerTheme
+import java.io.File
+import java.io.FileWriter
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +42,7 @@ class MainActivity : ComponentActivity() {
                     var usageList by remember { mutableStateOf(statsServer.getFakeUsageData()) }
                     var realUsageList by remember { mutableStateOf(statsServer.getRealUsageData(context)) }
 // Column splits the screen vertically
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier) {
                         // Top half: Greeting
                         Greeting(
                             modifier = Modifier
@@ -52,7 +57,7 @@ class MainActivity : ComponentActivity() {
                         }
                         UsageStatsUI(
                             modifier = Modifier
-                                .weight(5f),
+                                .weight(1f),
                             usageList = usageList
                         )
                         Button(
@@ -60,6 +65,12 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(16.dp)
                         ) {
                             Text("Refresh Real Stats")
+                        }
+                        Button(
+                            onClick = { statsServer.appendUsageDataToCsv(realUsageList) },
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Text("Make csv")
                         }
                         // Show number of items in real list
                         Text("Real usage items: ${realUsageList.size}", modifier = Modifier.padding(8.dp))
@@ -75,11 +86,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun UsageStatsUI(modifier: Modifier = Modifier, usageList: List<Pair<String, Int>>) {
+fun UsageStatsUI(modifier: Modifier = Modifier, usageList: List<Triple<String, String, Int>>) {
 
     Column(modifier = modifier) {
-        usageList.forEach { (pkg, mins) ->
-            Text(text = "$pkg: $mins min")
+        usageList.forEach { (date, pkg, mins) ->
+            Text(text = "$date $pkg: $mins min")
         }
     }
 }
@@ -96,30 +107,70 @@ fun Greeting(modifier: Modifier = Modifier) {
 
 class StatsServer(private val context: Context) {
 
-    fun getFakeUsageData(): List<Pair<String, Int>> {
+    fun getFakeUsageData(): List<Triple<String, String, Int>> {
+        val today = "2025-10-09"
         return listOf(
-            "com.whatsapp" to (0..100).random(),
-            "com.spotify.music" to (0..100).random(),
-            "com.android.chrome" to (0..100).random()
+            Triple(today,"com.spotify.music", (0..100).random()),
+            Triple(today,"com.whatsapp", (0..100).random()),
+            Triple(today,"com.android.chrome", (0..100).random())
         )
     }
 
-    fun getRealUsageData(context: Context): List<Pair<String, Int>> {
-        /*val usageList = listOf(
-            "com.whatsapp" to 5,
-            "com.spotify.music" to 5,
-            "com.android.chrome" to 5
-        )*/
+    fun getRealUsageData(context: Context): List<Triple<String, String, Int>> {
+
+        // Get midnight yesterday
+        val start = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_MONTH, -1)
+        }.timeInMillis
+
+        // Get midnight today
+        val end = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -1) }
         val stats = usm.queryUsageStats(
             UsageStatsManager.INTERVAL_DAILY,
-            cal.timeInMillis,
-            System.currentTimeMillis()
+            start,
+            end
         )
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(start))
+
         return stats
-            //.filter { it.totalTimeInForeground > 0 }
-            .map { it.packageName to (it.totalTimeInForeground / 60000).toInt() }
-            .sortedByDescending { it.second } // optional: sort by usage
+            .filter { it.totalTimeInForeground > 60000 }
+            .groupBy { it.packageName }
+            .map { (pkg, list) ->
+                val totalMins = (list.maxOf { it.totalTimeInForeground } / 60000).toInt()
+                Triple(dateStr, pkg, totalMins)
+            }
+            .sortedByDescending { it.third } // optional: sort by usage
+    }
+
+    fun appendUsageDataToCsv(data: List<Triple<String, String, Int>> ) {
+
+        // Prepare CSV file in /sdcard/UsageStats/
+        val dir = File(context.getExternalFilesDir("UsageStats"), "")
+        if (!dir.exists()) dir.mkdirs()
+        val csvFile = File(dir, "usage_history.csv")
+        val append = csvFile.exists()
+        val writer = FileWriter(csvFile, true)
+
+        // Write header if file is new
+        if (!append) writer.append("date,package,minutes_foreground\n")
+
+        // Append each line
+        data.forEach { (date, pkg, mins) ->
+            writer.append("$date,$pkg,$mins\n")
+        }
+
+        writer.flush()
+        writer.close()
     }
 }

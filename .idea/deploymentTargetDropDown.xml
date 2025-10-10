@@ -9,20 +9,7 @@
         <State />
       </entry>
       <entry key="MainActivity (2)">
-        <State>
-          <runningDeviceTargetSelectedWithDropDown>
-            <Target>
-              <type value="RUNNING_DEVICE_TARGET" />
-              <deviceKey>
-                <Key>
-                  <type value="SERIAL_NUMBER" />
-                  <value value="f32b1a3a" />
-                </Key>
-              </deviceKey>
-            </Target>
-          </runningDeviceTargetSelectedWithDropDown>
-          <timeTargetWasSelectedWithDropDown value="2025-10-07T02:37:23.668758Z" />
-        </State>
+        <State />
       </entry>
       <entry key="MainActivity (4)">
         <State />
